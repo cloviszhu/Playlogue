@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Syntax
+        run: npm run check
+      # The Worker imports work/assets.mjs, which the build generates.
+      - name: Build
+        run: npm run build
+      - name: Types
+        run: npm run typecheck
+      - name: Formatting
+        run: npm run format:check
+      # Builds the Worker and test bundles, then runs every synthetic test
+      # against a clock pinned to the fixtures' date. No provider calls.
+      - name: Synthetic tests
+        run: npm test
+      - name: Static demo build
+        run: npm run build:pages
