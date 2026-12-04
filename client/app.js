@@ -1,4 +1,4 @@
-// Fresh Playlogue frontend. Demo fixtures are never live research or provider results.
+// Playlogue workspace UI. Renders from `state`; every change goes through an adapter.
 import {
   createDemoAdapter,
   createHttpAdapter,
@@ -7,8 +7,8 @@ import {
   validateSpan,
   eligibilityMode,
 } from './adapter.js';
-import { themes } from './fixtures.js';
 import { totalProbeBudget } from '../shared/routing.mjs';
+import { createInsightViews } from './insight-views.js';
 const $ = (s) => document.querySelector(s);
 const esc = (x) =>
   String(x ?? '').replace(
@@ -40,26 +40,28 @@ const icon = (name, cls = '') =>
 const btn = (label, action, cls = 'secondary', attrs = '') =>
   `<button class="button ${cls}" data-action="${action}" ${attrs}>${label}</button>`;
 const badge = (text, cls = '') => `<span class="badge ${cls}">${esc(text)}</span>`;
+const views = createInsightViews({ esc, icon, btn, badge });
 const date = (x) =>
   Number.isNaN(Date.parse(x))
     ? 'Date not returned'
     : new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+/** "Build 1.2", without doubling a label that already says build. */
+const buildLabel = (build = 'UNKNOWN') => (/\bbuild\b/i.test(build) ? build : 'Build ' + build);
 const labelOrigin = (x) =>
   ({
-    demo_fixture: 'Fictional example',
-    demo_live: 'Fictional practice',
+    demo_fixture: demo ? 'Synthetic sample' : 'Fictional example',
+    demo_live: demo ? 'Your practice' : 'Fictional practice',
     real_self_report: 'Self-reported experience',
     imported: 'Imported',
   })[x] || x;
 const labelMode = (x) =>
   ({ text_only: 'Text', voice_only: 'Voice', mixed: 'Mixed modes', no_answers: 'No answers' })[x] ||
   x;
-const demoAdapter = createDemoAdapter({ storage: sessionStorage });
 const adapter =
   window.playlogueAdapter ||
   (new URLSearchParams(location.search).get('adapter') === 'api'
     ? createHttpAdapter()
-    : demoAdapter);
+    : createDemoAdapter({ storage: sessionStorage }));
 const state = {
   view: 'start',
   recoverableSession: null,
@@ -91,6 +93,9 @@ const state = {
   playbackReturn: null,
   playedQuestion: null,
   recovered: false,
+  findingFilter: 'all',
+  sourceFinding: null,
+  sourceKind: null,
 };
 const demo = adapter.kind === 'demo';
 let restoreFocus = null;
@@ -111,8 +116,13 @@ function restoreActionFocus() {
   if (match) match.focus({ preventScroll: true });
   else focusHeading();
 }
+/** The entry URL for this adapter. The static demo may live under a subpath. */
+function homeHref(hash = '#start') {
+  if (window.playlogueStaticDemo) return location.pathname + hash;
+  return (demo ? '/?adapter=demo' : '/?adapter=api') + hash;
+}
 function brand() {
-  return `<a href="/?adapter=api#start" class="brand" data-action="home" aria-label="Playlogue home"><span class="brand-mark"><i></i><i></i><i></i></span>Playlogue<span class="brand-dot">.</span></a>`;
+  return `<a href="${homeHref()}" class="brand" data-action="home" aria-label="Playlogue home"><span class="brand-mark"><i></i><i></i><i></i></span>Playlogue<span class="brand-dot">.</span></a>`;
 }
 function sidebar() {
   const nav = (id, label, glyph, active = state.view === id) =>
@@ -126,7 +136,45 @@ function prepareHref(preset = '', mode = '') {
   if (mode) q.set('mode', mode);
   return '/client/custom-research.html' + (q.size ? '?' + q.toString() : '');
 }
+/** A real follow-up from the sample study, rendered as the hero illustration. */
+function heroProof() {
+  const s = state.sessions.find((x) => x.sample?.participant === 'P01');
+  const entry = s?.planner_log?.find((e) => e.action === 'probe');
+  const r = entry?.rationale;
+  const a = s?.answers.find((x) => x.id === r?.answer_id);
+  const q = s?.questions.find((x) => x.id === entry?.question_id);
+  if (!r || !a || !q) return '';
+  const quote = `${esc(a.final_text.slice(0, r.start_utf16))}<mark>${esc(r.exact_quote)}</mark>${esc(a.final_text.slice(r.end_utf16))}`;
+  return `<div class="hero-proof" aria-label="Example from the sample study"><div class="proof-card"><span class="eyebrow">PARTICIPANT P01 · ANSWER</span><p>${quote}</p></div><div class="proof-link"><span class="cue-tag cue-${esc(r.cue)}">${esc(r.label)}</span><span>cites UTF-16 ${r.start_utf16}–${r.end_utf16}</span></div><div class="proof-card proof-question"><span class="eyebrow">PLANNED FOLLOW-UP</span><p>${esc(q.actual_text)}</p></div><div class="proof-checks"><span>✓ exact text</span><span>✓ revision ${r.answer_revision}</span><span>✓ neutral wording</span><span>✓ within budget</span></div></div>`;
+}
+function demoStart() {
+  const samples = state.sessions.filter((s) => s.sample);
+  const valid = samples.reduce(
+    (n, s) => n + s.answers.filter((a) => a.response_status === 'valid').length,
+    0,
+  );
+  const probes = samples.reduce(
+    (n, s) => n + s.questions.filter((q) => q.kind === 'probe').length,
+    0,
+  );
+  const g = state.guide;
+  const real = [
+    ['Interview state machine', 'Same code as the Worker', 'shared/session.mjs', true],
+    ['Follow-up budgets and routing', 'Same code as the Worker', 'shared/routing.mjs', true],
+    ['Citation validator', 'Same code as the Worker', 'shared/candidates.mjs', true],
+    ['Follow-up decisions', 'Rule-based stand-in for the model', 'shared/probe-engine.mjs', false],
+    ['Synthesis', 'Rule-based stand-in for the model', 'shared/insight-engine.mjs', false],
+    ['Participants', 'Eight synthetic scripts', 'client/sample-study.js', false],
+  ];
+  return `<section class="demo-hero"><div class="hero-copy"><span class="eyebrow">GAME UX RESEARCH · OFFLINE DEMO</span><h1 tabindex="-1">Every finding, traceable to the player’s words.</h1><p class="hero-lead">Playlogue interviews players one question at a time, follows up only when an answer needs it, and turns transcripts into findings you can check. Each finding counts who said it, quotes them exactly, and is flagged the moment a quoted answer changes.</p><div class="hero-actions">${btn('Take the interview ' + icon('arrow'), 'choose-interview', 'primary')}${btn('Explore the sample analysis', 'open-sample-analysis', 'secondary')}</div><p class="hero-note">${icon('lock')}Runs entirely in this tab: no account, key or network call.</p></div>${heroProof()}</section><div class="hero-stats"><div><strong>${samples.length}</strong><span>synthetic interviews</span></div><div><strong>${valid}</strong><span>answers</span></div><div><strong>${probes}</strong><span>planned follow-ups</span></div><div><strong>${g.themes.length} + ${totalProbeBudget(g)}</strong><span>questions + follow-up budget</span></div></div><div class="how-grid"><section><span class="flow-step">01</span><h2>Interview</h2><p>Three main questions. After each answer the planner looks for doubt, friction, generalizations or a vague impression, and asks at most one neutral follow-up per topic that quotes the words behind it.</p>${btn('Start interview ' + icon('arrow'), 'choose-interview', 'text-button')}</section><section><span class="flow-step">02</span><h2>Synthesize</h2><p>Findings are reported as “k of n who answered”, with exact quotes, counterexamples and the limits of what the records show. Skipped and declined topics never count as disagreement.</p>${btn('Open sample analysis ' + icon('arrow'), 'open-sample-analysis', 'text-button')}</section><section><span class="flow-step">03</span><h2>Verify</h2><p>Trace any quote back through its answer revision, question and guide. Correct an answer and every finding that cited it is flagged as stale until the analysis is re-run.</p>${btn('Browse interviews ' + icon('arrow'), 'nav-sessions', 'text-button')}</section></div><section class="real-table" aria-labelledby="real-title"><div><span class="eyebrow">WHAT IS REAL IN THIS DEMO</span><h2 id="real-title">Production rules, stand-in models.</h2><p>The hosted version calls a language model for follow-up decisions and analysis. Here, transparent rules take that place, so nothing in the browser needs a key. Everything that enforces research rules runs unchanged.</p></div><table><tbody>${real
+    .map(
+      ([what, how, file, same]) =>
+        `<tr><th scope="row">${what}</th><td>${badge(same ? 'Production code' : 'Demo stand-in', same ? 'status-ended' : 'neutral')}</td><td>${how}</td><td><code>${file}</code></td></tr>`,
+    )
+    .join('')}</tbody></table></section>`;
+}
 function start() {
+  if (demo) return demoStart();
   const g = state.guide,
     total = g.themes.length + totalProbeBudget(g);
   return `${header('START', "AI interviews that follow the player's answers.", "Ask targeted follow-ups when more detail is needed, then trace findings back to the player's words.")}<div class="research-flow"><section class="flow-study" aria-labelledby="flow-study-title"><div class="flow-step">01</div><div class="flow-study-body"><span class="eyebrow">READY TO INTERVIEW</span><h2 id="flow-study-title">${esc(g.title)}</h2><p>${g.themes.length} main questions · Up to ${total} questions total · English</p><div class="flow-study-actions">${btn('About this study', 'nav-study', 'text-button')}</div></div></section><section class="flow-interview"><div class="flow-step">02</div><div><span class="eyebrow">YOUR INTERVIEW</span><h2>Interview</h2><p>Type or speak. Review each answer before submitting.</p></div>${btn('Start interview ' + icon('arrow'), 'choose-interview', 'primary')}</section><section class="flow-analysis"><div class="flow-step">03</div><div><span class="eyebrow">AFTER YOUR INTERVIEW</span><h2>Evidence & analysis</h2><p>Review transcripts and trace findings to their sources.</p></div>${btn('Review evidence ' + icon('arrow'), 'nav-analysis', 'secondary')}</section></div><div class="start-secondary">${!demo && state.researcher ? '<a class="button text-button" href="' + esc(prepareHref('blank')) + '">Create a custom study →</a>' : ''}${demo ? '<p class="flow-note">Fictional practice. No AI or audio calls.</p>' : !state.live ? '<p class="flow-note">' + (state.publicDemo ? practiceAvailability() : 'Live interviews are paused.') + '</p>' : ''}</div>`;
@@ -155,7 +203,7 @@ function practiceAvailability() {
       : 'Practice is temporarily unavailable. Please try again later.';
 }
 function status() {
-  return `<div class="environment-strip"><span class="status-dot"></span><strong>${demo ? 'FICTIONAL PRACTICE' : state.localEngineering ? 'LOCAL TEST' : state.publicDemo ? 'AI PRACTICE' : 'PRIVATE WORKSPACE'}</strong><span>${demo ? 'No AI or audio calls' : state.publicDemo ? 'Fictional answers. Your own records only.' : 'Your study and interview records'}</span><a href="#example" data-action="nav-example">Fictional example${icon('arrow')}</a></div>`;
+  return `<div class="environment-strip"><span class="status-dot"></span><strong>${demo ? 'OFFLINE DEMO' : state.localEngineering ? 'LOCAL TEST' : state.publicDemo ? 'AI PRACTICE' : 'PRIVATE WORKSPACE'}</strong><span>${demo ? 'Synthetic data · rule-based planner and synthesis · nothing leaves this tab' : state.publicDemo ? 'Fictional answers. Your own records only.' : 'Your study and interview records'}</span>${demo ? btn('Reset demo', 'reset-demo', 'quiet small-button strip-action') : `<a href="#example" data-action="nav-example">Fictional example${icon('arrow')}</a>`}</div>`;
 }
 function header(kicker, title, description, actions2 = '') {
   return `<header class="page-heading"><div><div class="eyebrow">${kicker}</div><h1 tabindex="-1">${title}</h1>${description ? `<p>${description}</p>` : ''}</div><div class="heading-actions">${actions2}</div></header>`;
@@ -275,7 +323,7 @@ function sessionGuide(s) {
   return s.guide_snapshot || (s.guide_id === state.guide?.id ? state.guide : null);
 }
 function sessionRow(s) {
-  return `<tr><td><label class="table-check"><input type="checkbox" data-select="${s.id}" ${state.selected.includes(s.id) ? 'checked' : ''} aria-label="Select session ${esc(s.id.slice(0, 10))}"></label></td><td><button class="session-link" data-action="open-session" data-id="${s.id}"><span class="session-symbol">${icon(s.mode_group === 'voice_only' ? 'mic' : 'text')}</span><span><strong>${s.id.startsWith('fixture') ? 'Example ' + s.id.slice(-1) : 'Session ' + s.id.slice(0, 6)}</strong><small>${date(s.created_at)} · ${s.answers.length} submitted responses</small></span>${icon('chevron')}</button></td><td>${badge(labelOrigin(s.origin), 'neutral')}</td><td>${labelMode(s.mode_group || modeGroup(s))}</td><td>${badge(s.status === 'ended' ? 'Ended' : s.status, 'status-' + s.status)}</td><td>${sessionGuide(s) ? esc(sessionGuide(s).title) + '<small class="session-guide-version">Version ' + esc(sessionGuide(s).version) + '</small>' : 'Study ' + esc(s.guide_id.slice(0, 12))}</td></tr>`;
+  return `<tr><td><label class="table-check"><input type="checkbox" data-select="${s.id}" ${state.selected.includes(s.id) ? 'checked' : ''} aria-label="Select session ${esc(s.id.slice(0, 10))}"></label></td><td><button class="session-link" data-action="open-session" data-id="${s.id}"><span class="session-symbol">${icon(s.mode_group === 'voice_only' ? 'mic' : 'text')}</span><span><strong>${esc(views.participant(s))}</strong><small>${s.sample ? esc(s.sample.note) + ' · ' : date(s.created_at) + ' · '}${s.answers.length} responses · ${s.questions.filter((q) => q.kind === 'probe').length} follow-ups</small></span>${icon('chevron')}</button></td><td>${badge(labelOrigin(s.origin), 'neutral')}</td><td>${labelMode(s.mode_group || modeGroup(s))}</td><td>${badge(s.status === 'ended' ? 'Ended' : s.status, 'status-' + s.status)}</td><td>${sessionGuide(s) ? esc(sessionGuide(s).title) + '<small class="session-guide-version">Version ' + esc(sessionGuide(s).version) + '</small>' : 'Study ' + esc(s.guide_id.slice(0, 12))}</td></tr>`;
 }
 function sessions() {
   if (state.publicDemo && !state.researcher)
@@ -304,7 +352,7 @@ function sessions() {
       (state.modeBasis === 'actual' ? s.mode_group || modeGroup(s) : eligibilityMode(s)) ===
         state.filter,
   );
-  return `${header('SESSION LIBRARY', 'Interview sessions', 'Keep fictional practice and self-reported experience separate.', (state.recoverableSession ? btn('Return to interview', 'recover-interview', 'secondary') : '') + btn('New interview ' + icon('arrow'), 'nav-consent', 'primary'))}<div class="toolbar"><div class="tabs" aria-label="Session mode filter">${[
+  return `${header('SESSION LIBRARY', 'Interview sessions', 'Keep fictional practice and self-reported experience separate.', (state.recoverableSession ? btn('Return to interview', 'recover-interview', 'secondary') : '') + (demo ? btn('Select the sample study', 'select-samples', 'secondary') : '') + btn('New interview ' + icon('arrow'), 'nav-consent', 'primary'))}<div class="toolbar"><div class="tabs" aria-label="Session mode filter">${[
     ['all', 'All sessions'],
     ['text_only', 'Text'],
     ['voice_only', 'Voice'],
@@ -321,7 +369,7 @@ function sessions() {
 function detail() {
   const s = state.session,
     themes = s.guide_snapshot?.themes || (s.guide_id === state.guide?.id ? state.guide.themes : []);
-  return `${header('SESSION / ' + esc(s.id.slice(0, 10)), s.id.startsWith('fixture') ? 'Fictional example ' + s.id.slice(-1) : 'Your interview record', 'Read the actual questions and confirmed answers in order.', btn(icon('back') + (state.participantRecord ? ' Back to interview' : ' All sessions'), state.participantRecord ? 'resume-view' : 'nav-sessions', 'quiet') + btn('Export JSON', 'export-session', 'secondary') + (adapter.recoveryLink ? btn('Copy private recovery link', 'copy-recovery', 'quiet') : ''))}<div class="record-meta">${badge(labelOrigin(s.origin), 'neutral')}${badge(labelMode(s.mode_group || modeGroup(s)), 'outline')}${badge(s.status, 'status-' + s.status)}<span>${sessionGuide(s) ? 'Guide v' + esc(sessionGuide(s).version) : 'Study ' + esc(s.guide_id.slice(0, 12))} · Build ${esc(s.guide_snapshot?.game_build || 'UNKNOWN')}</span><span>Content revision ${s.content_revision}</span></div><div class="toolbar"><div class="tabs">${[
+  return `${header('SESSION / ' + esc(s.id.slice(0, 10)), s.sample ? views.participant(s) + ' · synthetic' : s.id.startsWith('fixture') ? 'Fictional example ' + s.id.slice(-1) : 'Your interview record', 'Read the actual questions and confirmed answers in order.', btn(icon('back') + (state.participantRecord ? ' Back to interview' : ' All sessions'), state.participantRecord ? 'resume-view' : 'nav-sessions', 'quiet') + btn('Export JSON', 'export-session', 'secondary') + (adapter.recoveryLink ? btn('Copy private recovery link', 'copy-recovery', 'quiet') : ''))}<div class="record-meta">${badge(labelOrigin(s.origin), 'neutral')}${badge(labelMode(s.mode_group || modeGroup(s)), 'outline')}${badge(s.status, 'status-' + s.status)}<span>${sessionGuide(s) ? 'Guide v' + esc(sessionGuide(s).version) : 'Study ' + esc(s.guide_id.slice(0, 12))} · ${esc(buildLabel(s.guide_snapshot?.game_build))}</span><span>Content revision ${s.content_revision}</span></div><div class="toolbar"><div class="tabs">${[
     ['transcript', 'Transcript'],
     ['coverage', 'Coverage'],
     ['record-analysis', 'Candidate findings'],
@@ -341,11 +389,11 @@ function detail() {
             s.questions
               .map((q) => {
                 const a = s.answers.find((a2) => a2.question_id === q.id);
-                return `<article class="transcript-item" id="answer-${esc(a?.id || q.id)}"><div class="transcript-index">${String(q.sequence).padStart(2, '0')}</div><div class="transcript-body"><div class="transcript-question"><span class="eyebrow">${q.kind === 'probe' ? 'Follow-up' : 'Question'} · ${esc(themes.find((t) => t.id === q.theme_id)?.name)}</span><h3>${esc(q.actual_text)}</h3></div><div class="transcript-answer"><div class="answer-meta"><span>${icon(a?.input_mode === 'voice' ? 'mic' : 'text')}${a?.input_mode === 'voice' ? 'Confirmed transcript' : 'Submitted text'}</span><span>${a ? 'Revision ' + a.revision : 'No response'}</span></div>${a?.response_status === 'valid' ? `<p>${esc(a.final_text)}</p>${a.edited_transcript ? '<span class="small muted">Transcript edited before submission</span>' : ''}${btn('Correct answer', 'correct-answer', 'quiet small-button', `data-id="${a.id}"`)}` : `<p class="muted">${{ skipped: 'Question skipped', refused: 'Participant declined this topic', technical_failure: 'Technical failure', unrecognizable: 'Unrecognizable response' }[a?.response_status] || 'Question not answered'}</p>`}</div></div></article>`;
+                return `<article class="transcript-item" id="answer-${esc(a?.id || q.id)}"><div class="transcript-index">${String(q.sequence).padStart(2, '0')}</div><div class="transcript-body"><div class="transcript-question"><span class="eyebrow">${q.kind === 'probe' ? 'Follow-up' : 'Question'} · ${esc(themes.find((t) => t.id === q.theme_id)?.name)}</span><h3>${esc(q.actual_text)}</h3>${views.questionNote(s, q)}</div><div class="transcript-answer"><div class="answer-meta"><span>${icon(a?.input_mode === 'voice' ? 'mic' : 'text')}${a?.input_mode === 'voice' ? 'Confirmed transcript' : 'Submitted text'}</span><span>${a ? 'Revision ' + a.revision : 'No response'}</span></div>${a?.response_status === 'valid' ? `<p>${esc(a.final_text)}</p>${a.edited_transcript ? '<span class="small muted">Transcript edited before submission</span>' : ''}${btn('Correct answer', 'correct-answer', 'quiet small-button', `data-id="${a.id}"`)}` : `<p class="muted">${{ skipped: 'Question skipped', refused: 'Participant declined this topic', technical_failure: 'Technical failure', unrecognizable: 'Unrecognizable response' }[a?.response_status] || 'Question not answered'}</p>`}</div><div class="transcript-notes">${views.answerNotes(s, q, a)}</div></div></article>`;
               })
               .join('') ||
             empty('No retained responses.', 'This session has no transcript to review.')
-          }</div><aside class="transcript-aside"><span class="eyebrow">READ WITH CARE</span><h3>A record, before a conclusion.</h3><p>${s.origin === 'demo_fixture' ? 'This is a fictional frontend example. It contains no real participant or model output.' : s.origin === 'demo_live' ? 'This AI-powered practice uses invented answers. Its findings are not player research.' : 'Answers reflect one self-reported account, within this study’s scope.'}</p><p>Corrections preserve a new answer revision and invalidate earlier source references.</p>${btn('View candidate findings ' + icon('arrow'), 'record-tab', 'text-button', 'data-id="record-analysis"')}<div class="aside-divider"></div>${btn('Delete this session', 'delete-session', 'danger-text')}</aside></div>`
+          }</div><aside class="transcript-aside"><span class="eyebrow">READ WITH CARE</span><h3>A record, before a conclusion.</h3><p>${s.sample ? 'A synthetic participant, replayed through the same interview rules at load. The follow-ups were chosen by the rule-based planner, not written by hand.' : s.origin === 'demo_fixture' ? 'This is a fictional frontend example. It contains no real participant or model output.' : demo ? 'Your own practice answers, kept in this browser tab only. Findings from them are not player research.' : s.origin === 'demo_live' ? 'This AI-powered practice uses invented answers. Its findings are not player research.' : 'Answers reflect one self-reported account, within this study’s scope.'}</p><p>Corrections preserve a new answer revision and invalidate earlier source references.</p>${btn('View candidate findings ' + icon('arrow'), 'record-tab', 'text-button', 'data-id="record-analysis"')}<div class="aside-divider"></div>${btn('Delete this session', 'delete-session', 'danger-text')}</aside></div>`
   }`;
 }
 function coverage(s) {
@@ -375,15 +423,21 @@ function analysisContent() {
     (scopeGuide
       ? state.sessions.find((s) => s.guide_id === scopeGuide && s.guide_snapshot)?.guide_snapshot
           .themes || (state.guide?.id === scopeGuide ? state.guide.themes : [])
-      : state.guide?.themes || themes);
+      : state.guide?.themes || []);
   if (!state.analysis)
     return empty(
       'No analysis loaded.',
       'Choose saved sessions to analyze, or explore the clearly labeled fictional example.',
       (state.view === 'detail' || state.selected.length
-        ? btn(demo ? 'Load example findings' : 'Run analysis', 'load-analysis', 'primary')
-        : btn('Choose sessions', 'nav-sessions', 'primary')) +
-        btn('View fictional example', 'nav-example', 'quiet'),
+        ? btn('Run analysis', 'load-analysis', 'primary')
+        : demo
+          ? btn('Analyze the sample study ' + icon('arrow'), 'open-sample-analysis', 'primary')
+          : btn('Choose sessions', 'nav-sessions', 'primary')) +
+        btn(
+          demo ? 'Choose sessions' : 'View fictional example',
+          demo ? 'nav-sessions' : 'nav-example',
+          'quiet',
+        ),
     );
   const a = state.analysis;
   if (a.status === 'awaiting_provider' && state.view === 'detail')
@@ -394,7 +448,24 @@ function analysisContent() {
     );
   if (a.status === 'blocked_live_disabled')
     return `<div class="analysis-context"><span class="eyebrow">SOURCE SNAPSHOT SAVED</span><p>${esc(a.note)}</p></div>${empty('Analysis has not run.', 'AI analysis is paused. Your selected source records are saved.')}`;
-  return `<div class="analysis-context"><span class="eyebrow">${demo || a.origin === 'demo_fixture' ? 'HAND-AUTHORED FICTIONAL EXAMPLE' : 'ANALYSIS RUN'}</span><p>${esc(a.note || 'Candidate findings require researcher review.')}</p></div>${a.findings.length ? `<div class="findings">${a.findings.map((f, i) => `<article class="finding"><div class="finding-number">${String(i + 1).padStart(2, '0')}</div><div class="finding-body"><div class="finding-top"><span class="eyebrow">${f.theme_ids.map((id) => esc(topicThemes.find((t) => t.id === id)?.name || id)).join(' · ')}</span>${badge(f.stale ? 'Source changed' : { pending: 'Pending review', confirmed: 'Confirmed', rejected: 'Rejected' }[f.review_status] || 'Pending review', f.stale ? 'warning' : f.review_status === 'confirmed' ? 'status-ended' : 'neutral')}</div><h2>${esc(f.claim)}</h2><div class="evidence-quote"><span class="quote-mark">“</span><blockquote>${esc(f.supporting_spans[0]?.exact_quote || 'No supporting quote')}</blockquote></div><div class="finding-actions">${f.supporting_spans.map((span, j) => btn(icon('link') + ' View source', 'view-source', 'source-button', `data-id="${f.id}" data-index="${j}"`)).join('')}${f.counter_spans.map((span, j) => btn(icon('link') + ' View counterexample', 'view-source', 'source-button', `data-id="${f.id}" data-index="${j}" data-kind="counter"`)).join('')}<span class="small muted">${f.supporting_spans.length} supporting ${f.supporting_spans.length === 1 ? 'source' : 'sources'}</span></div><div class="unknowns"><strong>Limits & unknowns</strong>${f.unknowns.map((u) => `<p>${esc(u)}</p>`).join('')}<p>Counterevidence: ${f.counter_spans.length ? 'available for review' : 'not found / not fully assessed'}</p></div>${state.view !== 'example' && !state.participantRecord && (!state.publicDemo || state.researcher) ? `<div class="review-actions"><span>Researcher review</span>${btn(icon('check') + ' Confirm', 'review-finding', 'secondary small-button', `data-id="${f.id}" data-status="confirmed" ${f.stale || !adapter.capabilities.review ? 'disabled' : ''}`)}${btn('Reject', 'review-finding', 'quiet small-button', `data-id="${f.id}" data-status="rejected" ${f.stale || !adapter.capabilities.review ? 'disabled' : ''}`)}${btn('Reset to pending', 'review-finding', 'quiet small-button', `data-id="${f.id}" data-status="pending" ${!adapter.capabilities.review ? 'disabled' : ''}`)}</div>` : ''}</div></article>`).join('')}</div>` : empty('Not enough evidence for a finding.', 'No supported candidate finding is available in the selected records.')}`;
+  const sources = a.source_sessions?.length ? a.source_sessions : state.sessions;
+  const sessionsById = new Map(sources.map((s) => [s.id, s]));
+  const reviewable =
+    state.view !== 'example' &&
+    !state.participantRecord &&
+    (!state.publicDemo || state.researcher) &&
+    adapter.capabilities.review;
+  const shown = a.findings.filter(
+    (f) => state.findingFilter === 'all' || f.kind === state.findingFilter,
+  );
+  const runSessions = (a.session_ids || []).map((id) => sessionsById.get(id)).filter(Boolean);
+  const label =
+    a.engine === 'rule-synthesis-v1'
+      ? 'RULE-BASED SYNTHESIS · OFFLINE DEMO'
+      : a.origin === 'demo_fixture'
+        ? 'HAND-AUTHORED FICTIONAL EXAMPLE'
+        : 'ANALYSIS RUN';
+  return `<div class="analysis-context"><span class="eyebrow">${label}</span><p>${esc(a.note || 'Candidate findings require researcher review.')}</p></div>${a.engine ? views.runSummary(a, runSessions) : ''}${a.coverage && runSessions.length > 1 ? views.coverageMatrix(runSessions, topicThemes, a.coverage) : ''}${a.findings.length ? `<div class="findings-head"><div><span class="eyebrow">CANDIDATE FINDINGS</span><h2>What the records support</h2></div>${views.findingFilters(a.findings, state.findingFilter)}</div><div class="findings">${shown.map((f, i) => views.findingCard(f, i, { themes: topicThemes, sessionsById, reviewable })).join('') || empty('No findings of this kind.', 'Choose another filter.')}</div>` : empty('Not enough evidence for a finding.', 'No supported candidate finding is available in the selected records. Longer answers with a concrete moment give the synthesis more to cite.')}`;
 }
 function analysis() {
   if (state.publicDemo && !state.researcher) {
@@ -419,10 +490,10 @@ function analysis() {
           ))
     );
   }
-  return `${header('EVIDENCE WORKSPACE', 'Evidence & analysis', 'Candidate findings stay linked to exact answer revisions.', btn('Choose sessions ' + icon('arrow'), 'nav-sessions', 'primary'))}<div class="scope-bar">${icon('list')}<div><strong>${state.selected.length ? state.selected.length + ' selected sessions' : 'No sessions selected'}</strong><span>${state.selected.length ? 'Grouped by guide version, source, and input mode' : 'Select comparable records in the session library.'}</span></div>${state.selected.length ? btn(demo ? 'Load example findings' : 'Run analysis', 'load-analysis', 'secondary') : ''}</div>${analysisContent()}`;
+  return `${header('EVIDENCE WORKSPACE', 'Evidence & analysis', 'Candidate findings stay linked to exact answer revisions.', btn('Choose sessions ' + icon('arrow'), 'nav-sessions', 'primary'))}<div class="scope-bar">${icon('list')}<div><strong>${state.selected.length ? state.selected.length + ' selected sessions' : 'No sessions selected'}</strong><span>${state.selected.length ? 'Grouped by guide version, source, and input mode' : 'Select comparable records in the session library.'}</span></div>${state.selected.length ? btn('Run analysis', 'load-analysis', 'secondary') : ''}</div>${analysisContent()}`;
 }
 function example() {
-  return `${header('PUBLIC EXAMPLE', 'Detonation: gameplay feedback example', 'Fictional records showing how findings link to their sources.', '<a class="button primary" href="/?adapter=api#start">Try an interview</a>')}<div class="alert info">${icon('file')}<div><strong>Hand-authored fictional records</strong><span>This public example illustrates source linking. No real participant data or AI output is included.</span></div></div>${analysisContent()}`;
+  return `${header('PUBLIC EXAMPLE', 'Detonation: gameplay feedback example', 'Fictional records showing how findings link to their sources.', '<a class="button primary" href="' + homeHref() + '">Try an interview</a>')}<div class="alert info">${icon('file')}<div><strong>Hand-authored fictional records</strong><span>This public example illustrates source linking. No real participant data or AI output is included.</span></div></div>${analysisContent()}`;
 }
 function consent() {
   let html = `<div class="participant-top">${brand()}<span class="small muted">Delta Force · PC · English</span>${btn('Back to Start', 'nav-start', 'quiet')}</div><main id="main-content" class="welcome"><div class="welcome-intro"><span class="eyebrow">PLAYLOGUE / PARTICIPANT INTERVIEW</span><h1 tabindex="-1">Tell us about<br>one round.</h1><p class="welcome-lead">The choices you made. The equipment you picked. What would bring you back.</p><div class="welcome-specs"><span>${icon('clock')}You may stop at any time</span><span>${icon('list')}${state.guide.themes.length} main questions · Up to ${state.guide.themes.length + totalProbeBudget(state.guide)} total</span><span>${icon('headphones')}Type or use voice</span></div><div class="welcome-game"><span class="eyebrow">THIS STUDY</span><strong>Delta Force</strong><span>Heichao Baopo (黑潮爆破) · Mainland China · PC</span><span>Game build: UNKNOWN</span>${!demo && state.researcher ? `<a class="button text-button" href="${esc(prepareHref('', state.mode))}">Create a custom study →</a>` : ''}</div><p class="welcome-control">You’re in control. Skip a question, pause, end the interview, or delete your record.</p></div><section class="consent-panel"><span class="eyebrow">BEFORE WE BEGIN</span><h2>Before you start.</h2><div class="consent-copy"><p>This is a voluntary interview with an AI assistant for adults aged 18 or older. The study owner can review your submitted answers. Skip any question or stop at any time. Do not include names, contact details or other private information.</p><p>${demo ? 'This practice stays in this browser tab. No AI, microphone or cloud processing is active.' : 'OpenAI processes text you submit. Voice recordings go to OpenAI for transcription; question text is used for AI-generated speech. These requests use the study owner’s approved budget.'}</p><details><summary>Storage, deletion and voice details</summary><p>Review and correct a voice transcript before submitting it. The app does not keep raw recordings. OpenAI has separate retention rules.</p><p>Your answers and analysis remain available to the study owner for up to 7 days. They are not public. Use your private session link to review or delete your record. Deleting it here does not delete OpenAI logs or backups.</p></details></div>${demo ? '<div class="demo-callout"><strong>This is a local fictional practice.</strong><span>No AI, microphone, or cloud processing is active. Answers remain in this browser tab’s demo storage.</span></div>' : ''}${state.localEngineering ? '<fieldset class="origin-choice"><legend>Engineering test only</legend><label><input type="radio" name="origin" value="demo_live" checked disabled><span><strong>Synthetic nonpersonal answers only</strong><small>${state.localSpeechEngineering ? "Provider engineering test only; synthetic nonpersonal test inputs, not human research." : "Real text model calls; this is not human research. Audio remains off."}</small></span></label></fieldset>' : `<fieldset class="origin-choice"><legend>Your experience</legend><label><input type="radio" name="origin" value="demo_fixture" ${demo ? 'checked' : 'disabled'}><span><strong>Fictional practice</strong><small>Explore the interview with an imagined round.</small></span></label><label><input type="radio" name="origin" value="real_self_report" ${demo ? 'disabled' : 'checked'}><span><strong>I have played this mode</strong><small>${demo ? 'Available after live integration.' : 'Use your own recent round.'}</small></span></label></fieldset>`}<input type="hidden" name="mode" value="text"><div id="voice-consent-note" class="voice-consent-note"><strong>Typing and voice share one interview.</strong><p>Recording starts only when you choose Record answer. Review the transcript before submitting. Listening to a question is optional and uses an AI-generated voice.</p></div><div class="consent-checks"><label><input id="adult" type="checkbox"><span>I am 18 or older.</span></label><label><input id="research" type="checkbox"><span>I agree to participate in this voluntary research interview.</span></label><label><input id="cloud" type="checkbox"><span>${demo ? 'I understand this is fictional practice stored in this browser tab.' : 'I agree to the OpenAI processing described above.'}</span></label></div>${btn((demo ? 'Start fictional practice' : 'Start interview') + ' ' + icon('arrow'), 'start-interview', 'primary full', 'disabled')}${!demo && !state.live ? '<div class="demo-callout">Live interviews are paused. You can still view the fictional example.</div>' : ''}<p class="small muted centered">${demo ? 'Fictional practice — no AI calls.' : 'Confirm all three statements to open your first question.'}</p></section></main>`;
@@ -486,18 +557,17 @@ function interview() {
     })
     .join(
       '',
-    )}</div><div class="rail-bottom"><span>${icon('clock')}You may stop at any time</span><p>There are no right or wrong answers. A specific moment is a useful place to start.</p>${btn('View saved transcript', 'participant-transcript', 'text-button')}${btn('Back to Start', 'nav-start', 'quiet small-button')}</div></aside><section class="interview-main">${state.recovered ? '<div class="recovery-note" role="status">Interview restored. Unsubmitted drafts were not recovered.</div>' : ''}${error()}${s.status === 'paused' ? `<div class="pause-state"><span class="empty-symbol">${icon('pause')}</span><span class="eyebrow">TAKE YOUR TIME</span><h1 tabindex="-1">Interview paused.</h1><p>Your submitted answers are saved. Resume when you’re ready.</p>${btn('Resume interview ' + icon('arrow'), 'resume-interview', 'primary')}${btn('End interview', 'end-interview', 'quiet')}</div>` : s.status === 'ended' ? `<div class="completion"><div class="completion-mark">${icon('check')}</div><span class="eyebrow">${s.end_reason === 'completed' ? 'INTERVIEW COMPLETE' : 'INTERVIEW ENDED'}</span><h1 tabindex="-1">Thanks for sharing<br>your perspective.</h1><p>${s.answers.length} submitted responses. Your interview record is ready to review.</p><div class="completion-actions">${btn('Review my transcript ' + icon('arrow'), 'participant-transcript', 'primary')}${s.public_demo_version ? btn('View my analysis', 'practice-analysis', 'secondary') : ''}${btn('Back to Start', 'nav-start', 'secondary')}</div><div class="completion-note">${icon('lock')}You can correct submitted text or delete this session. ${demo || s.origin?.startsWith('demo_') ? 'This practice is fictional and is not player research.' : 'App access expires after 7 days.'}</div></div>` : `<div class="question-bar"><span class="eyebrow">${q?.kind === 'fixed' ? 'QUESTION' : 'FOLLOW-UP'}</span><span class="small muted">Question ${q?.sequence} of up to ${g.themes.length + totalProbeBudget(g)}</span></div><div class="question-display"><span class="topic-label">${esc(t?.name)}</span><h1 tabindex="-1">${esc(q?.actual_text || 'Preparing your next question…')}</h1>${questionPlayback(s, q)}<p>${q?.kind === 'fixed' ? 'Take a moment. A concrete example is more useful than a general impression.' : demo ? 'Fictional practice follow-up.' : 'You can skip this follow-up or decline the topic at any time.'}</p></div>${voicePanel(s, q)}<div class="interview-controls">${btn('Skip question', 'skip-question', 'quiet')}${btn('Prefer not to discuss this topic', 'refuse-topic', 'quiet')}${q?.kind === 'probe' ? btn('Skip this topic’s follow-ups', 'skip-topic', 'quiet') : ''}<div class="control-end">${btn(icon('pause') + ' Pause', 'pause-interview', 'quiet')}${btn('End interview', 'end-interview', 'quiet')}</div></div>`}</section></main>`;
+    )}</div><div class="rail-bottom"><span>${icon('clock')}You may stop at any time</span><p>There are no right or wrong answers. A specific moment is a useful place to start.</p>${btn('View saved transcript', 'participant-transcript', 'text-button')}${btn('Back to Start', 'nav-start', 'quiet small-button')}</div></aside><section class="interview-main">${state.recovered ? '<div class="recovery-note" role="status">Interview restored. Unsubmitted drafts were not recovered.</div>' : ''}${error()}${s.status === 'paused' ? `<div class="pause-state"><span class="empty-symbol">${icon('pause')}</span><span class="eyebrow">TAKE YOUR TIME</span><h1 tabindex="-1">Interview paused.</h1><p>Your submitted answers are saved. Resume when you’re ready.</p>${btn('Resume interview ' + icon('arrow'), 'resume-interview', 'primary')}${btn('End interview', 'end-interview', 'quiet')}</div>` : s.status === 'ended' ? `<div class="completion"><div class="completion-mark">${icon('check')}</div><span class="eyebrow">${s.end_reason === 'completed' ? 'INTERVIEW COMPLETE' : 'INTERVIEW ENDED'}</span><h1 tabindex="-1">Thanks for sharing<br>your perspective.</h1><p>${s.answers.length} submitted responses. Your interview record is ready to review.</p><div class="completion-actions">${btn('Review my transcript ' + icon('arrow'), 'participant-transcript', 'primary')}${s.public_demo_version || demo ? btn(demo ? 'Analyze my answers' : 'View my analysis', 'practice-analysis', 'secondary') : ''}${btn('Back to Start', 'nav-start', 'secondary')}</div><div class="completion-note">${icon('lock')}You can correct submitted text or delete this session. ${demo || s.origin?.startsWith('demo_') ? 'This practice is fictional and is not player research.' : 'App access expires after 7 days.'}</div></div>` : `<div class="question-bar"><span class="eyebrow">${q?.kind === 'fixed' ? 'QUESTION' : 'FOLLOW-UP'}</span><span class="small muted">Question ${q?.sequence} of up to ${g.themes.length + totalProbeBudget(g)}</span></div><div class="question-display"><span class="topic-label">${esc(t?.name)}</span><h1 tabindex="-1">${esc(q?.actual_text || 'Preparing your next question…')}</h1>${views.followUpReason(s, q)}${demo ? '' : questionPlayback(s, q)}<p>${q?.kind === 'fixed' ? 'Take a moment. A concrete example is more useful than a general impression.' : 'You can skip this follow-up or decline the topic at any time.'}</p></div>${voicePanel(s, q)}<div class="interview-controls">${btn('Skip question', 'skip-question', 'quiet')}${btn('Prefer not to discuss this topic', 'refuse-topic', 'quiet')}${q?.kind === 'probe' ? btn('Skip this topic’s follow-ups', 'skip-topic', 'quiet') : ''}<div class="control-end">${btn(icon('pause') + ' Pause', 'pause-interview', 'quiet')}${btn('End interview', 'end-interview', 'quiet')}</div></div>`}</section></main>`;
 }
 function sourcePanel() {
   if (!state.source) return '';
   const span = state.source;
-  const sourceSessions =
-    state.view === 'example' ? state.analysis?.source_sessions || [] : state.sessions;
-  const s = sourceSessions.find((session) => session.id === span.session_id);
-  const a = s?.answers.find((answer) => answer.id === span.answer_id);
-  const q = s?.questions.find((question) => question.id === span.question_id);
+  const s =
+    (state.view === 'example' ? null : state.sessions.find((x) => x.id === span.session_id)) ||
+    state.analysis?.source_sessions?.find((x) => x.id === span.session_id);
+  const finding = state.analysis?.findings.find((f) => f.id === state.sourceFinding);
   const valid = validateSpan(span, s);
-  return `<div class="drawer-backdrop" data-action="close-source"></div><aside class="source-drawer" role="dialog" aria-modal="true" aria-labelledby="source-title"><div class="drawer-heading"><span class="eyebrow">SOURCE EVIDENCE</span>${btn(icon('close'), 'close-source', 'icon-button', 'aria-label="Close source"')}</div><h2 id="source-title" tabindex="-1">The answer behind the finding.</h2><div class="inline-meta">${badge(labelOrigin(s?.origin), 'neutral')}${badge('Answer revision ' + span.answer_revision, 'outline')}</div>${valid ? `<div class="source-context"><span class="eyebrow">${q?.kind === 'probe' ? 'FOLLOW-UP' : 'QUESTION'}</span><h3>${esc(q?.actual_text)}</h3><span class="eyebrow">CONFIRMED ANSWER</span><p>${esc(a.final_text.slice(0, span.start_utf16))}<mark>${esc(span.exact_quote)}</mark>${esc(a.final_text.slice(span.end_utf16))}</p></div>` : `<div class="alert error"><strong>This source changed or is unavailable. Regenerate the analysis before reviewing this finding.</strong></div>`}<details class="source-metadata"><summary>Source details</summary><dl class="facts"><div><dt>Session</dt><dd>${esc(span.session_id.slice(0, 12))}</dd></div><div><dt>Answer</dt><dd>${esc(span.answer_id.slice(0, 16))}</dd></div><div><dt>Exact span</dt><dd>${esc(span.start_utf16)}–${esc(span.end_utf16)} UTF-16</dd></div><div><dt>Content revision</dt><dd>${esc(span.input_content_revision)}</dd></div></dl></details>${s && state.view !== 'example' ? btn('Open full transcript ' + icon('arrow'), 'source-transcript', 'primary full', `data-id="${s.id}"`) : ''}<p class="small muted">Highlighted in its original answer context.</p></aside>`;
+  return `<div class="drawer-backdrop" data-action="close-source"></div><aside class="source-drawer trace-drawer" role="dialog" aria-modal="true" aria-labelledby="source-title"><div class="drawer-heading"><span class="eyebrow">EVIDENCE TRACE</span>${btn(icon('close'), 'close-source', 'icon-button', 'aria-label="Close source"')}</div><h2 id="source-title" tabindex="-1">${valid ? 'From claim to the player’s words.' : 'This citation no longer holds.'}</h2><div class="inline-meta">${badge(labelOrigin(s?.origin), 'neutral')}${badge('Answer revision ' + span.answer_revision, 'outline')}${valid ? badge('Citation valid', 'status-ended') : badge('Source changed', 'warning')}</div>${views.trace(span, { session: s, finding, kind: state.sourceKind })}${s && state.view !== 'example' ? btn('Open full transcript ' + icon('arrow'), 'source-transcript', 'primary full', `data-id="${s.id}"`) : ''}</aside>`;
 }
 function questionPlayback(s, q) {
   const played = state.playedQuestion === `${s.id}:${q?.id}`;
@@ -553,7 +623,7 @@ function voicePanel(s, q) {
       unavailable || !['idle'].includes(state.media) ? 'disabled' : '',
     );
   const value = reviewing ? state.voiceDraft : state.draft;
-  return `<div class="voice-panel answer-composer" data-input-preference="${lastInput}"><div class="composer-status" role="status" tabindex="-1">${esc(message)}</div>${state.mediaError ? '<div class="voice-error" role="alert"><strong>' + esc(state.mediaError.message) + '</strong><span>Saved answers kept.</span></div>' : ''}<label class="field-label" for="${reviewing ? 'voice-transcript' : 'answer'}">${reviewing ? 'Your transcript · review and edit' : 'Your answer'}</label><textarea id="${reviewing ? 'voice-transcript' : 'answer'}" maxlength="1500" placeholder="Type your answer, or use the microphone below." ${state.busy || capturing ? 'disabled' : ''}>${esc(value)}</textarea><div class="answer-hint ${reviewing ? 'transcript-review-meta' : ''}"><span>${reviewing ? (state.editedTranscript ? 'Edits included' : 'Check the words before submitting') : 'Avoid names and private information.'}</span><span id="${reviewing ? 'voice-count' : 'answer-count'}">${value.length} / 1,500</span></div><div class="composer-actions"><div class="recording-controls">${controls}${reviewing || capturing || state.mediaError || s.mode === 'voice' ? btn(state.draft.trim() && reviewing ? 'Use typed draft' : 'Use text', 'switch-text', 'quiet') : ''}</div>${btn('Submit answer ' + icon('arrow'), reviewing ? 'submit-voice' : 'submit-answer', 'primary', state.busy || capturing || !value.trim() || (reviewing && state.media !== 'review') ? 'disabled' : '')}</div>${unavailable ? '<p class="composer-note">No microphone access requested. Voice is unavailable; type your answer.</p>' : ''}</div>`;
+  return `<div class="voice-panel answer-composer" data-input-preference="${lastInput}"><div class="composer-status" role="status" tabindex="-1">${esc(message)}</div>${state.mediaError ? '<div class="voice-error" role="alert"><strong>' + esc(state.mediaError.message) + '</strong><span>Saved answers kept.</span></div>' : ''}<label class="field-label" for="${reviewing ? 'voice-transcript' : 'answer'}">${reviewing ? 'Your transcript · review and edit' : 'Your answer'}</label><textarea id="${reviewing ? 'voice-transcript' : 'answer'}" maxlength="1500" placeholder="${adapter.capabilities.voice ? 'Type your answer, or use the microphone below.' : 'Type your answer here.'}" ${state.busy || capturing ? 'disabled' : ''}>${esc(value)}</textarea><div class="answer-hint ${reviewing ? 'transcript-review-meta' : ''}"><span>${reviewing ? (state.editedTranscript ? 'Edits included' : 'Check the words before submitting') : 'Avoid names and private information.'}</span><span id="${reviewing ? 'voice-count' : 'answer-count'}">${value.length} / 1,500</span></div><div class="composer-actions"><div class="recording-controls">${controls}${reviewing || capturing || state.mediaError || s.mode === 'voice' ? btn(state.draft.trim() && reviewing ? 'Use typed draft' : 'Use text', 'switch-text', 'quiet') : ''}</div>${btn('Submit answer ' + icon('arrow'), reviewing ? 'submit-voice' : 'submit-answer', 'primary', state.busy || capturing || !value.trim() || (reviewing && state.media !== 'review') ? 'disabled' : '')}</div>${unavailable ? '<p class="composer-note">No microphone access requested. Voice is unavailable; type your answer.</p>' : ''}</div>`;
 }
 
 let mediaGeneration = 0;
@@ -678,7 +748,7 @@ function deciding() {
     claimed =
       state.session.task?.provider_attempt?.claimed === true ||
       state.decisionUnavailableTask === state.session.task?.id;
-  return `<div class="participant-top">${brand()}${badge('Saved interview', 'neutral')}</div><main id="main-content" class="pending-question">${error()}<span class="eyebrow">ANSWER SAVED</span><h1 tabindex="-1">${processing ? 'Preparing your next question.' : 'Your next question is pending.'}</h1><p>${processing ? 'Answer saved. You can pause or end while you wait.' : claimed ? 'Answer saved. The next question is unavailable. Continue with the guide or end.' : state.decisionFailed ? 'Answer saved. Retry the next question, continue with the guide, or end.' : 'Answer saved. Continue when you’re ready.'}</p><div class="pending-actions">${processing ? '<span class="spinner" role="status" aria-label="Preparing next question"></span>' : (claimed ? '' : btn(state.decisionFailed ? 'Retry next question' : 'Continue interview', 'retry-decision', 'primary')) + btn(state.session.phase === 'fixed' || state.session.phase === 'interleaved' ? 'Continue with the guide' : 'Finish without more follow-ups', 'continue-fixed', 'secondary')}${btn('Pause', 'pause-interview', 'quiet')}${btn('End interview', 'end-interview', 'quiet')}</div></main>`;
+  return `<div class="participant-top">${brand()}${badge('Saved interview', 'neutral')}</div><main id="main-content" class="pending-question">${error()}<span class="eyebrow">ANSWER SAVED</span><h1 tabindex="-1">${processing ? (demo ? 'Reading your answer…' : 'Preparing your next question.') : 'Your next question is pending.'}</h1><p>${processing ? (demo ? 'Answer saved. The planner is checking it for doubt, friction or a vague impression before choosing a follow-up or the next topic.' : 'Answer saved. You can pause or end while you wait.') : claimed ? 'Answer saved. The next question is unavailable. Continue with the guide or end.' : state.decisionFailed ? 'Answer saved. Retry the next question, continue with the guide, or end.' : 'Answer saved. Continue when you’re ready.'}</p><div class="pending-actions">${processing ? '<span class="spinner" role="status" aria-label="Preparing next question"></span>' : (claimed ? '' : btn(state.decisionFailed ? 'Retry next question' : 'Continue interview', 'retry-decision', 'primary')) + btn(state.session.phase === 'fixed' || state.session.phase === 'interleaved' ? 'Continue with the guide' : 'Finish without more follow-ups', 'continue-fixed', 'secondary')}${btn('Pause', 'pause-interview', 'quiet')}${btn('End interview', 'end-interview', 'quiet')}</div></main>`;
 }
 
 function participantDetail() {
@@ -899,8 +969,7 @@ async function requestNextQuestion(remaining = 4) {
 }
 async function continueAfterNewAnswer() {
   if (
-    !demo &&
-    state.live &&
+    (demo || state.live) &&
     adapter.decide &&
     state.session?.status === 'active' &&
     state.session.step === 'deciding' &&
@@ -1017,7 +1086,7 @@ async function loadSavedAnalysis() {
 }
 async function navigate(view, detailTab = 'transcript') {
   if (view === 'start' && new URLSearchParams(location.search).has('guide_id')) {
-    location.assign(demo ? '/?adapter=demo#start' : '/?adapter=api#start');
+    location.assign(homeHref());
     return;
   }
   if (state.view === 'interview' && view !== 'interview') cancelMedia();
@@ -1055,6 +1124,14 @@ async function navigate(view, detailTab = 'transcript') {
     state.analysis = adapter.publicExample ? await adapter.publicExample() : null;
   }
   if (view === 'analysis' && !state.selected.length) state.analysis = null;
+  // The demo keeps its last cross-session run, so a correction elsewhere shows up as stale here.
+  if (view === 'analysis' && demo && !state.analysis && adapter.latestAnalysis) {
+    const saved = await adapter.latestAnalysis();
+    if (saved && (!state.selected.length || saved.session_ids.join() === state.selected.join())) {
+      state.analysis = saved;
+      state.selected = [...saved.session_ids];
+    }
+  }
   if (view === 'analysis' && state.publicDemo && !state.researcher) {
     const saved = state.session?.public_demo_version ? state.session : state.sessions.at(-1);
     state.analysis = null;
@@ -1089,7 +1166,7 @@ async function recoverFromLink(id) {
 }
 const actions = {
   home: () => {
-    location.assign(demo ? '/?adapter=demo#start' : '/?adapter=api#start');
+    location.assign(homeHref());
   },
   'choose-interview': () => {
     state.mode = 'text';
@@ -1430,6 +1507,42 @@ const actions = {
     });
   },
   'close-modal': closeModal,
+  'open-sample-analysis': () =>
+    run(async () => {
+      const ids = state.sessions
+        .filter((s) => s.sample && s.status !== 'withdrawn')
+        .map((s) => s.id);
+      state.selected = ids;
+      state.findingFilter = 'all';
+      state.analysis = await adapter.analysis(ids, { scope: 'cross', modeBasis: state.modeBasis });
+      await navigate('analysis');
+    }),
+  'select-samples': () => {
+    state.selected = state.sessions.filter((s) => s.sample).map((s) => s.id);
+    state.analysis = null;
+    render();
+  },
+  'rerun-analysis': () =>
+    run(async () => {
+      const a = state.analysis;
+      const ids = a?.session_ids || (a?.requester_id ? [a.requester_id] : state.selected);
+      state.analysis = await adapter.analysis(ids, {
+        scope: a?.scope || (ids.length === 1 ? 'single' : 'cross'),
+        modeBasis: state.modeBasis,
+      });
+      state.sessions = await adapter.listSessions();
+      notice('Analysis re-run against the current answers.');
+    }),
+  'filter-findings': (el) => {
+    state.findingFilter = el.dataset.id;
+    render();
+  },
+  'reset-demo': () => {
+    adapter.reset?.();
+    sessionStorage.removeItem('playlogue.detail.v1');
+    location.hash = '#start';
+    location.reload();
+  },
   'close-source': () => {
     state.source = null;
     rememberDetail();
@@ -1440,6 +1553,8 @@ const actions = {
     run(async () => {
       state.participantRecord = true;
       await navigate('detail', 'record-analysis');
+      if (demo && !state.analysis)
+        state.analysis = await adapter.analysis([state.session.id], { scope: 'single' });
     }),
   'reload-saved-analysis': () => run(loadSavedAnalysis),
   'analyze-my-practice': (el) =>
@@ -1502,6 +1617,8 @@ const actions = {
     }),
   'view-source': (el) => {
     rememberFocus(el);
+    state.sourceFinding = el.dataset.id;
+    state.sourceKind = el.dataset.kind || 'support';
     state.source = state.analysis.findings.find((f) => f.id === el.dataset.id)[
       el.dataset.kind === 'counter' ? 'counter_spans' : 'supporting_spans'
     ][Number(el.dataset.index)];

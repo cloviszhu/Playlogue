@@ -13,7 +13,7 @@
     "build:test-bundles": "node scripts/build-tests.mjs && node scripts/build-analysis-tests.mjs",
     "test": "npm run test:synthetic",
     "test:core": "node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/contracts.test.mjs tests/budget.test.mjs",
-    "test:frontend": "node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/frontend.test.mjs",
+    "test:frontend": "node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/frontend.test.mjs tests/engines.test.mjs",
     "test:api": "node scripts/build-tests.mjs && node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/api.test.mjs tests/remaining-api.test.mjs tests/review-regressions.test.mjs",
     "test:integration": "node scripts/build-tests.mjs && node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/transport.test.mjs tests/integration.test.mjs tests/live-local.test.mjs",
     "test:custom": "node scripts/build-tests.mjs && node --import ./tests/setup/fixed-clock.mjs --test --test-timeout=60000 tests/custom-study.test.mjs",
