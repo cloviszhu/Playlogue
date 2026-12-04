@@ -145,13 +145,14 @@ Span repair is narrow: the verbatim quote must occur exactly once in its named a
 
 ```sh
 npm run check         # ES module syntax
+npm run build         # Worker bundle; typecheck needs its generated assets
 npm run typecheck
 npm run format:check
 npm test              # builds the Worker and test bundles, then runs every synthetic test
 npm run build:pages   # static demo in dist/pages
 ```
 
-At commit `1b3ca1e` all five pass, and `npm test` runs 244 of 244 tests in about two seconds. Some fixtures are dated 2026-10-04, so the tests run against a clock pinned to that day ([tests/setup/fixed-clock.mjs](tests/setup/fixed-clock.mjs)); the server's call window is unchanged. [CI](.github/workflows/ci.yml) runs the same commands on pushes to `main` and on pull requests. [Development notes](docs/DEVELOPMENT.md) keep the dated records.
+At commit `1b3ca1e` all six pass, and `npm test` runs 244 of 244 tests in about two seconds. Some fixtures are dated 2026-10-04, so the tests run against a clock pinned to that day ([tests/setup/fixed-clock.mjs](tests/setup/fixed-clock.mjs)); the server's call window is unchanged. [CI](.github/workflows/ci.yml) runs the same commands on pushes to `main` and on pull requests. [Development notes](docs/DEVELOPMENT.md) keep the dated records.
 
 Synthetic tests don't cover microphone and speaker behavior, continuous voice, provider billing or research quality.
 

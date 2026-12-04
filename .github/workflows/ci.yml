@@ -25,6 +25,9 @@ jobs:
       - run: npm ci
       - name: Syntax
         run: npm run check
+      # The Worker imports work/assets.mjs, which the build generates.
+      - name: Build
+        run: npm run build
       - name: Types
         run: npm run typecheck
       - name: Formatting

@@ -145,13 +145,14 @@ flowchart LR
 
 ```sh
 npm run check         # ES module 语法
+npm run build         # Worker 打包；类型检查依赖它生成的资源
 npm run typecheck
 npm run format:check
 npm test              # 构建 Worker 与测试包，然后运行全部合成测试
 npm run build:pages   # 静态演示，输出到 dist/pages
 ```
 
-在提交 `1b3ca1e` 上，五项全部通过，`npm test` 约两秒跑完 244 项，全部通过。部分样例的日期是 2026-10-04，所以测试在固定于当天的时钟下运行（[tests/setup/fixed-clock.mjs](tests/setup/fixed-clock.mjs)），服务端调用窗口保持不变。[CI](.github/workflows/ci.yml) 在推送到 `main` 和每个拉取请求上运行同样的命令。带日期的记录见[开发说明](docs/DEVELOPMENT.zh-CN.md)。
+在提交 `1b3ca1e` 上，六项全部通过，`npm test` 约两秒跑完 244 项，全部通过。部分样例的日期是 2026-10-04，所以测试在固定于当天的时钟下运行（[tests/setup/fixed-clock.mjs](tests/setup/fixed-clock.mjs)），服务端调用窗口保持不变。[CI](.github/workflows/ci.yml) 在推送到 `main` 和每个拉取请求上运行同样的命令。带日期的记录见[开发说明](docs/DEVELOPMENT.zh-CN.md)。
 
 合成测试没有覆盖麦克风与扬声器、连续语音、真实账单或研究质量。
 
