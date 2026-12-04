@@ -12,7 +12,7 @@
 
 **[English](README.md) | 简体中文**
 
-[运行演示](#运行离线演示) · [工作方式](#工作方式) · [开发说明](docs/DEVELOPMENT.zh-CN.md) · [功能规格](docs/features/offline-demo.md)
+**[在线演示](https://cloviszhu.github.io/Playlogue/)** · [本地运行](#运行离线演示) · [工作方式](#工作方式) · [开发说明](docs/DEVELOPMENT.zh-CN.md) · [功能规格](docs/features/offline-demo.md)
 
 </div>
 
@@ -77,7 +77,9 @@ flowchart TB
 
 ## 运行离线演示
 
-使用 **Node.js 24+**。
+在线体验：**[cloviszhu.github.io/Playlogue](https://cloviszhu.github.io/Playlogue/)**。它完全在浏览器中运行，记录只保存在当前标签页。
+
+本地运行请使用 **Node.js 24+**。
 
 ```sh
 git clone https://github.com/cloviszhu/Playlogue.git
@@ -88,7 +90,7 @@ npm start
 
 打开 [127.0.0.1:4174](http://127.0.0.1:4174)。可以亲自完成一次访谈，也可以打开样例分析并回查引用。**Reset demo** 会重建样例研究。
 
-同一个演示也可以构建为静态站点。`npm run preview:pages` 在 [127.0.0.1:4176/Playlogue/](http://127.0.0.1:4176/Playlogue/) 提供服务，路径与 GitHub Pages 项目站点一致。
+在线演示就是同一份代码的静态构建，由手动触发的 [Pages 工作流](.github/workflows/pages.yml)发布。`npm run preview:pages` 会在本地 [127.0.0.1:4176/Playlogue/](http://127.0.0.1:4176/Playlogue/) 提供服务，路径与 GitHub Pages 项目站点一致。
 
 ### 演示与托管版共用的部分
 

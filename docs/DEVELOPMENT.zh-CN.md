@@ -25,7 +25,7 @@ npm run preview:pages  # 静态构建：http://127.0.0.1:4176/Playlogue/
 
 记录保存在 `sessionStorage` 的 `playlogue.demo.v2` 中；任一会话距七天到期不足一天时自动重建。**Reset demo** 可立即重建。
 
-`scripts/build-pages.mjs` 把静态演示写入 `dist/pages`。它从 `client/bootstrap.js` 沿 import 收集模块，输出只包含页面能加载的代码，并把资源路径改为相对路径。`playlogue-build` meta 标签把该页面固定在演示适配器上：不读取恢复链接，也不调用 API。`.github/workflows/pages.yml` 把构建发布到 GitHub Pages，只能手动触发。
+`scripts/build-pages.mjs` 把静态演示写入 `dist/pages`。它从 `client/bootstrap.js` 沿 import 收集模块，输出只包含页面能加载的代码，并把资源路径改为相对路径。`playlogue-build` meta 标签把该页面固定在演示适配器上：不读取恢复链接，也不调用 API。`.github/workflows/pages.yml` 把构建发布到 GitHub Pages，只能手动触发。线上地址：https://cloviszhu.github.io/Playlogue/。
 
 ## 构建与测试
 

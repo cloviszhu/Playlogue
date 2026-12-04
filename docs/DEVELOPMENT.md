@@ -25,7 +25,7 @@ On a loopback address, or with `?adapter=demo`, the workspace uses `client/demo-
 
 Records live in `sessionStorage` under `playlogue.demo.v2` and are rebuilt when a session is within a day of its seven-day expiry. **Reset demo** rebuilds them at once.
 
-`scripts/build-pages.mjs` writes the static demo to `dist/pages`. It follows imports from `client/bootstrap.js`, so the output holds only modules the page can load, and it rewrites asset paths to be relative. A `playlogue-build` meta tag pins that page to the demo adapter: it never reads recovery links or calls an API. `.github/workflows/pages.yml` publishes the build to GitHub Pages and runs only when started by hand.
+`scripts/build-pages.mjs` writes the static demo to `dist/pages`. It follows imports from `client/bootstrap.js`, so the output holds only modules the page can load, and it rewrites asset paths to be relative. A `playlogue-build` meta tag pins that page to the demo adapter: it never reads recovery links or calls an API. `.github/workflows/pages.yml` publishes the build to GitHub Pages and runs only when started by hand. The live copy is at https://cloviszhu.github.io/Playlogue/.
 
 ## Build and test
 

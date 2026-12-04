@@ -2,9 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | Implemented on branch `revamp/v2`; not merged or published |
+| Status | Merged in #2 (`4d9650a`); live at https://cloviszhu.github.io/Playlogue/ |
 | Code | `da2b2c4` (demo and engines), `1b3ca1e` (CI and static build) |
-| Issue | None yet |
+| Issue | None; reviewed in pull request #2 |
 
 ## Goal
 
@@ -46,12 +46,11 @@ Out of scope, unchanged: `server/auth.ts`, `server/public-demo.ts`, `shared/budg
 
 ## Verification
 
-Recorded in [DEVELOPMENT.md](../DEVELOPMENT.md#offline-demo-and-test-clock--2026-12-03): 244/244 tests, 31/31 in the frontend group, browser checks of the local and static builds. GitHub Actions has not run yet.
+Recorded in [DEVELOPMENT.md](../DEVELOPMENT.md#offline-demo-and-test-clock--2026-12-03): 244/244 tests, 31/31 in the frontend group, browser checks of the local and static builds. CI then passed on Linux for pull request #2 (after `f8cd3f5` added a build step before the type check), and the Pages workflow deployed `main` on 2026-12-04.
 
 ## Next steps
 
-- Push the branch and open a pull request (needs the owner's approval), then confirm CI passes on Linux.
-- Optionally enable GitHub Pages and run the Pages workflow, then link the hosted demo from both READMEs.
+- Re-run the Pages workflow by hand after changes that affect the demo; it does not deploy on push.
 
 ## Recovery
 

@@ -12,7 +12,7 @@
 
 **English | [简体中文](README.zh-CN.md)**
 
-[Run the demo](#run-the-offline-demo) · [How it works](#how-it-works) · [Development notes](docs/DEVELOPMENT.md) · [Feature spec](docs/features/offline-demo.md)
+**[Live demo](https://cloviszhu.github.io/Playlogue/)** · [Run it locally](#run-the-offline-demo) · [How it works](#how-it-works) · [Development notes](docs/DEVELOPMENT.md) · [Feature spec](docs/features/offline-demo.md)
 
 </div>
 
@@ -77,7 +77,9 @@ A valid citation confirms where the words came from. It doesn't establish that t
 
 ## Run the offline demo
 
-Use **Node.js 24+**.
+Try it at **[cloviszhu.github.io/Playlogue](https://cloviszhu.github.io/Playlogue/)**. It runs entirely in your browser, and records stay in that tab.
+
+To run it locally, use **Node.js 24+**.
 
 ```sh
 git clone https://github.com/cloviszhu/Playlogue.git
@@ -88,7 +90,7 @@ npm start
 
 Open [127.0.0.1:4174](http://127.0.0.1:4174). Take the interview, or open the sample analysis and trace a quote. **Reset demo** rebuilds the sample study.
 
-The same demo also builds as a static site. `npm run preview:pages` serves it at [127.0.0.1:4176/Playlogue/](http://127.0.0.1:4176/Playlogue/), under the subpath a GitHub Pages project site would use.
+The live demo is the static build of the same code, published by the manual [Pages workflow](.github/workflows/pages.yml). `npm run preview:pages` serves that build locally at [127.0.0.1:4176/Playlogue/](http://127.0.0.1:4176/Playlogue/), under the subpath a GitHub Pages project site would use.
 
 ### What the demo shares with the hosted app
 
