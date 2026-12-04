@@ -9,6 +9,8 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "preview:worker": "node scripts/preview-worker.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
+    "preview:pages": "node scripts/build-pages.mjs && node scripts/serve-pages.mjs",
     "db:generate": "drizzle-kit generate",
     "build:test-bundles": "node scripts/build-tests.mjs && node scripts/build-analysis-tests.mjs",
     "test": "npm run test:synthetic",

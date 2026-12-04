@@ -4,17 +4,23 @@ import { createVoiceAdapter } from './voice-adapter.js';
 const query = new URLSearchParams(location.search),
   local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 // Hosted default is API. Demo is an explicit mode; loopback is the local demo harness.
+// The static build (scripts/build-pages.mjs) marks its page as demo-only: it has no
+// API to call, so it never reads recovery links or switches adapters.
+const staticDemo =
+  document.querySelector('meta[name="playlogue-build"]')?.content === 'static-demo';
+window.playlogueStaticDemo = staticDemo;
 const store = createCapabilityStore(sessionStorage);
 const fragment = location.hash;
 if (/(?:^#|&)cap=/.test(fragment))
   history.replaceState(null, '', location.pathname + location.search);
-const recovered = store.importFragment(fragment);
+const recovered = staticDemo ? null : store.importFragment(fragment);
 if (recovered) {
   sessionStorage.setItem('playlogue.active-session', recovered);
   history.replaceState(null, '', location.pathname + '?adapter=api');
 }
 const isDemo =
-  !recovered && (query.get('adapter') === 'demo' || (local && query.get('adapter') !== 'api'));
+  staticDemo ||
+  (!recovered && (query.get('adapter') === 'demo' || (local && query.get('adapter') !== 'api')));
 const active = recovered || (!isDemo ? sessionStorage.getItem('playlogue.active-session') : null);
 if (active && store.get(active)) window.playlogueRecoveredSession = active;
 // An explicit workspace or selected-study visit must not be replaced by an old interview.
@@ -141,6 +147,7 @@ await import('./app.js');
 // Recovery links may change only the fragment in an already open tab. Import and
 // remove the capability before awaiting any UI/network work. Keep all other keys.
 window.addEventListener('hashchange', () => {
+  if (staticDemo) return;
   const fragment = location.hash;
   if (!/(?:^#|&)cap=/.test(fragment)) return;
   history.replaceState(null, '', location.pathname + location.search);
